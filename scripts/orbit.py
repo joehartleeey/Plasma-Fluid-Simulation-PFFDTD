@@ -1,11 +1,3 @@
-#!/usr/bin/env python3
-"""Compute min, max, and median altitude of an orbit from pretty-printed JSON.
-
-Supports Celestrak OMM mean elements (object or list) and TLE-line JSON.
-Optional keys: "duration_hours" (default 24), "step_seconds" (default 30),
-"start_utc" (ISO string; OMM defaults to its own EPOCH).
-Usage: python orbit_altitudes.py orbit.json
-"""
 
 import datetime as dt
 import json
