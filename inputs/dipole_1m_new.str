@@ -1,13 +1,13 @@
 //PF-FDTD input: dipole antenna
 //Grid Parameters
 200  200  200
-1.000000e-03  1.000000e-03  1.000000e-03
+0.001 0.001 0.001
 //Fail Safe Parameters
 640000
-30
+20
 //Source Parameters
 1
-100  100  100  3  1  1.000000e+07
+100  100  100  3	5	100000000
 //Dielectric Parameters
 1.000000e+00
 1.000000e+00
