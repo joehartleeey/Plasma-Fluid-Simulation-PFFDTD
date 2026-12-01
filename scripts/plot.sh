@@ -21,4 +21,4 @@ module load SciPy-bundle/2025.07-gfbf-2025b
 module load matplotlib/3.10.5-gfbf-2025b
 
 # Execute your Python scripts
-python visualization/plot_from_array.py --results results --out results/plots/${JOB_ID}/ --job ${JOB_ID} --fmax 25
+python visualization/plot_from_array.py --results results --out results/plots/${JOB_ID}/ --job ${JOB_ID} --fmin 0.1 --fmax 290 --fstep 0.1
