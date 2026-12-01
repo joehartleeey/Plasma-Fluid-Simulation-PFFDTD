@@ -13,6 +13,12 @@
 
 set -euo pipefail
 
+
+module purge; module load bluebear
+
+module load bear-apps/2025b
+module load foss/2025b
+
 # Plasma frequency sweep (Hz), indexed by SLURM_ARRAY_TASK_ID.
 # Keep --array=0-N above in sync with the number of entries here.
 FREQS=(
@@ -51,7 +57,9 @@ fi
 
 if [ ! -x "$EXE" ]; then
     echo "[$(date -Iseconds)] Error: executable '$EXE' not found or not executable (BB_CPU='${BB_CPU:-unset}')."
-    exit 1
+    echo "[$(date -Iseconds)] Building executable"
+
+    make serial
 fi
 
 if [ ! -f "$STR_FILE.str" ]; then
