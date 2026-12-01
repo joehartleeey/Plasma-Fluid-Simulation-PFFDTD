@@ -4,7 +4,7 @@
 0.04	0.04	0.04
 //Fail Safe Parameters
 640000
-30
+10
 //Source Parameters
 1
 35	35	33	3	5	100000000

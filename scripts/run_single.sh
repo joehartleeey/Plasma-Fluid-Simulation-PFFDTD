@@ -3,10 +3,10 @@
 #SBATCH --account=reidb-meng-jhartley
 #SBATCH --output=logs/pffdtd-%j.log
 #SBATCH --error=logs/pffdtd-%j.log
-#SBATCH --time=01:00:00
+#SBATCH --time=08:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --mem=16276M
+#SBATCH --mem=64GB
 #SBATCH --cpus-per-task=1
 #SBATCH --qos=bbdefault
 
@@ -14,14 +14,14 @@ set -e
 
 RUN_NAME="${SLURM_JOB_NAME}_$(date +%Y%m%dT%H%M%S)"
 
-F_PLASMA="5.3e6"
-F_COLLISION="0.27"
-F_CYCLOTRON="100.0"
-ANG_E="0.0"
-ANG_A="90"
-T="0.0"
+F_PLASMA="99110202.61047451"
+F_COLLISION="0.2"
+F_CYCLOTRON="5.18"
+ANG_E="90"
+ANG_A="0"
+T="10000"
 
-STR_FILE="inputs/dipole"
+STR_FILE="inputs/dipole_1m_new"
 EXE="build/pffdtd_serial_${BB_CPU}"
 # ==========================================================
 

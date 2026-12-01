@@ -4,10 +4,10 @@
 #SBATCH --array=0-9
 #SBATCH --output=logs/pffdtd-%A_%a.log
 #SBATCH --error=logs/pffdtd-%A_%a.log
-#SBATCH --time=12:00:00
+#SBATCH --time=48:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --mem=32552MB
+#SBATCH --mem=64GB
 #SBATCH --cpus-per-task=1
 #SBATCH --qos=bbdefault
 
@@ -32,9 +32,9 @@ F_COLLISION="0.2"
 F_CYCLOTRON="5.18"
 ANG_E="90.0"
 ANG_A="0.0"
-T="0.0"
+T="1000"
 
-STR_FILE="inputs/dipole"
+STR_FILE="inputs/dipole_1m_new"
 EXE="build/pffdtd_serial_${BB_CPU}"
 # ==========================================================
 

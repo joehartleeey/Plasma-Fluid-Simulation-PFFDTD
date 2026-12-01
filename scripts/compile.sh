@@ -5,6 +5,7 @@
 #SBATCH --qos=bbshort
 #SBATCH --account=reidb-meng-jhartley
 #SBATCH --output=logs/compile/%A-%a.out
+#SBATCH --constraint=emerald
 
 module purge; module load bluebear
 

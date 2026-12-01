@@ -25,8 +25,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from visualization.pffdtd_loader import load_voltage_current
-from visualization.utils import compute_dtft, compute_impedance
+from pffdtd_loader import load_voltage_current
+from utils import compute_dtft, compute_impedance
 
 VC_FILENAME = "data.vc"
 RUN_DIR_RE = re.compile(r"^(?P<job>\d+)_(?P<task>\d+)_fp(?P<fp>.+)$")
