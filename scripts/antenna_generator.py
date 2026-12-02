@@ -12,6 +12,14 @@ import sys
 # (z-dipole cell -> "0 0 1", x-dipole -> "1 0 0", y-dipole -> "0 1 0").
 METAL = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}
 
+# A plate (patch / ground plane) is perpendicular to its normal axis, so BOTH
+# tangential E-components must be killed while the normal one stays free
+# (z-normal plate -> "1 1 0", x-normal plate -> "0 1 1", y-normal -> "1 0 1").
+PLATE = {"x": (0, 1, 1), "y": (1, 0, 1), "z": (1, 1, 0)}
+
+# Feed source field component follows the antenna axis (1=Ex, 2=Ey, 3=Ez).
+FIELD_AXIS = {"x": 1, "y": 2, "z": 3}
+
 
 class Config:
     """Simulation configuration"""
@@ -152,9 +160,92 @@ def build_dipole(cfg, length, axis, center, mat=None, thickness=0):
 
     return center
 
+def build_patch(cfg, length, width, axis, center, ground_length=None,
+                ground_width=None, height=5, substrate=0, feed_offset=(0, 0),
+                probe=True):
+    """
+    Probe- (or gap-) fed microstrip patch antenna over a ground plane.
+
+    The patch is a PEC plate lying in the plane normal to `axis`, centered on
+    `center` with `length` x `width` cells. The ground plane is a parallel PEC
+    plate `height` cells below it; by default it spans the full transverse
+    grid (a conductive BC), or `ground_length` x `ground_width` cells centered
+    under the patch. The space between them can be filled with dielectric
+    material 2 or 3 (`substrate`). A PEC probe wire connects the ground plane
+    to one cell below the patch and the voltage source goes into that
+    feed-gap cell (set probe=False for a bare voltage gap, like a coax feed
+    without the pin). The feed can be inset with `feed_offset` (cells along
+    the two axes transverse to `axis`).
+
+    Returns the feed-gap cell (source position).
+    """
+    c = {"x": 0, "y": 1, "z": 2}[axis]
+    t1, t2 = [i for i in range(3) if i != c]
+    bounds = (cfg.sx, cfg.sy, cfg.sz)
+
+    def span(size):
+        lo = -(size - 1) // 2
+        return lo, lo + size - 1
+
+    patch_lo, patch_hi = list(center), list(center)
+    lo, hi = span(length)
+    patch_lo[t1] += lo; patch_hi[t1] += hi
+    lo, hi = span(width)
+    patch_lo[t2] += lo; patch_hi[t2] += hi
+
+    ground_center = list(center)
+    ground_center[c] -= height
+    ground_lo, ground_hi = list(ground_center), list(ground_center)
+    if ground_length is None:
+        ground_lo[t1], ground_hi[t1] = 1, bounds[t1] - 2
+    else:
+        lo, hi = span(ground_length)
+        ground_lo[t1] += lo; ground_hi[t1] += hi
+    if ground_width is None:
+        ground_lo[t2], ground_hi[t2] = 1, bounds[t2] - 2
+    else:
+        lo, hi = span(ground_width)
+        ground_lo[t2] += lo; ground_hi[t2] += hi
+
+    occupied = set()
+
+    def emit(plate_lo, plate_hi, mat):
+        cells = []
+        for x in range(plate_lo[0], plate_hi[0] + 1):
+            for y in range(plate_lo[1], plate_hi[1] + 1):
+                for z in range(plate_lo[2], plate_hi[2] + 1):
+                    p = (x, y, z)
+                    if p in occupied:
+                        continue
+                    occupied.add(p)
+                    cells.append((x, y, z, *mat))
+        cfg.cells.extend(cells)
+
+    emit(ground_lo, ground_hi, PLATE[axis])
+    emit(patch_lo, patch_hi, PLATE[axis])
+
+    feed = list(center)
+    feed[t1] += feed_offset[0]
+    feed[t2] += feed_offset[1]
+    feed[c] -= 1  # feed-gap cell between probe top / ground and patch underside
+
+    if probe and height > 2:
+        probe_lo, probe_hi = list(feed), list(feed)
+        probe_lo[c] = ground_center[c] + 1
+        probe_hi[c] = center[c] - 2
+        emit(probe_lo, probe_hi, METAL[axis])
+
+    if substrate in (2, 3):
+        sub_lo, sub_hi = list(ground_lo), list(ground_hi)
+        sub_lo[c] = ground_center[c] + 1
+        sub_hi[c] = center[c] - 1
+        emit(sub_lo, sub_hi, (substrate, substrate, substrate))
+
+    return tuple(feed)
+
 def main():
     ap = argparse.ArgumentParser(description="Generate PF-FDTD .str input files.")
-    ap.add_argument("antenna", choices=["dipole"], default="dipole")
+    ap.add_argument("antenna", choices=["dipole", "patch"], default="dipole")
     ap.add_argument("-o", "--output", default=None, help="output .str filename")
     ap.add_argument("--nx", type=int, default=100)
     ap.add_argument("--ny", type=int, default=100)
@@ -163,9 +254,10 @@ def main():
     ap.add_argument("--dy", type=float, default=1.0e-3)
     ap.add_argument("--dz", type=float, default=1.0e-3)
 
-    # Source parameters (defaults: 10 MHz sine on Ez at grid center)
+    # Source parameters (defaults: 10 MHz sine on the feed axis at the feed gap)
     ap.add_argument("--src-pos", default=None, help="source x,y,z (grid coords)")
-    ap.add_argument("--src-field", type=int, default=3, choices=[1, 2, 3])
+    ap.add_argument("--src-field", type=int, default=None, choices=[1, 2, 3],
+                    help="1=Ex, 2=Ey, 3=Ez (defaults to the antenna axis)")
     ap.add_argument("--src-type", type=int, default=1, choices=range(1, 8), help="1 sin, 2 pulse, 3 raised-cos, 4 gauss, 5 gauss-deriv, 6 DC, 7 sinc")
     ap.add_argument("--src-param", type=float, default=1.0e7)
     ap.add_argument("--er1", type=float, default=1.0)
@@ -185,6 +277,16 @@ def main():
     ap.add_argument("--cz", type=int, default=None)
     ap.add_argument("--thickness", type=int, default=0, help="wire/line cross-section half-thickness")
 
+    # Patch antenna geometry
+    ap.add_argument("--patch-lx", type=int, default=40, help="patch extent along the 1st axis transverse to --axis (x when --axis=z)")
+    ap.add_argument("--patch-ly", type=int, default=40, help="patch extent along the 2nd axis transverse to --axis (y when --axis=z)")
+    ap.add_argument("--ground-lx", type=int, default=None, help="ground plane extent along the 1st transverse axis (default: full grid)")
+    ap.add_argument("--ground-ly", type=int, default=None, help="ground plane extent along the 2nd transverse axis (default: full grid)")
+    ap.add_argument("--height", type=int, default=5, help="cells between ground plane and patch (substrate thickness)")
+    ap.add_argument("--substrate", type=int, default=0, choices=[0, 2, 3], help="dielectric filling between ground plane and patch (0 none, 2=mat1 with er1, 3=mat2 with er2)")
+    ap.add_argument("--no-probe", action="store_true", help="omit the PEC feed probe; keep only the voltage gap cell under the patch")
+    ap.add_argument("--feed-offset", default="0,0", help="feed inset 'ox,oy' in cells along the transverse axes")
+
     args = ap.parse_args()
 
     cfg = Config(args.nx, args.ny, args.nz, args.dx, args.dy, args.dz)
@@ -200,13 +302,32 @@ def main():
     # --- build antenna ---
     if args.antenna == "dipole":
         feed = build_dipole(cfg, args.length, args.axis, center, thickness=args.thickness)
+    elif args.antenna == "patch":
+        if args.height < 2:
+            ap.error("--height must be >= 2 so a feed-gap cell exists between ground plane and patch")
+        if min(args.patch_lx, args.patch_ly) < 1:
+            ap.error("--patch-lx/--patch-ly must be >= 1")
+        if (args.ground_lx is not None and args.ground_lx < args.patch_lx) or \
+           (args.ground_ly is not None and args.ground_ly < args.patch_ly):
+            ap.error("ground plane must be at least as large as the patch")
+        try:
+            off = tuple(int(v) for v in args.feed_offset.split(","))
+            if len(off) != 2:
+                raise ValueError
+        except ValueError:
+            ap.error("--feed-offset format: 'ox,oy' (cells along the axes transverse to --axis)")
+        feed = build_patch(cfg, args.patch_lx, args.patch_ly, args.axis, center,
+                           ground_length=args.ground_lx, ground_width=args.ground_ly,
+                           height=args.height, substrate=args.substrate,
+                           feed_offset=off, probe=not args.no_probe)
 
     # --- source at feed ---
     if args.src_pos:
         sx, sy, sz = [int(v) for v in args.src_pos.split(",")]
     else:
         sx, sy, sz = feed
-    cfg.sources.append((sx, sy, sz, args.src_field, args.src_type, args.src_param))
+    src_field = args.src_field if args.src_field is not None else FIELD_AXIS[args.axis]
+    cfg.sources.append((sx, sy, sz, src_field, args.src_type, args.src_param))
 
     # --- output config ---
     cfg.output["iter"] = args.iter
