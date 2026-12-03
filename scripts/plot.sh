@@ -22,4 +22,4 @@ module load matplotlib/3.10.5-gfbf-2025b
 
 # Execute your Python scripts
 python visualization/plot_from_array.py --results results --out results/plots/${JOB_ID}/ --job ${JOB_ID} \
-    --fmin 0.1 --fmax 290 --fstep 0.1 --tmax 50 --balmain
+    --fmin 0.1 --fmax 290 --fstep 0.1 --tmax 100 --balmain --dipole-length 1

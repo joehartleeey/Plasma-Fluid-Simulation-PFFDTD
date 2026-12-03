@@ -187,7 +187,7 @@ def main():
     parser.add_argument("--cyclotron-freq", type=float, default=5.18,
                         help="Electron cyclotron frequency in Hz for the "
                              "Balmain model (default: 5.18)")
-    parser.add_argument("--collision-fraction", type=float, default=0.2,
+    parser.add_argument("--collision-fraction", type=float, default=0.4,
                         help="Collision frequency as a fraction of the plasma "
                              "frequency for the Balmain model, matching the "
                              "simulation's F_COLLISION (default: 0.2)")

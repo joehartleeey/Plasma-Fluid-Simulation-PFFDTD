@@ -125,7 +125,7 @@ void Ucalc()
 {
   int i, j, k, m;
   double C_U_1 = 2*dt;
-  double C_U_2 = 4*PI*dt;
+  double C_U_2 = 2*PI*dt;
   double C_U_TX = K*T*dt/dx;
   double C_U_TY = K*T*dt/dy;
   double C_U_TZ = K*T*dt/dz;
