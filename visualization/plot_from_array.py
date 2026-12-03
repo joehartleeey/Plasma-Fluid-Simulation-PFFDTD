@@ -1,4 +1,3 @@
-
 """Generate plots from a PFFDTD plasma-frequency sweep array job.
 
 Scans a results directory for per-task output directories produced by the
@@ -13,6 +12,7 @@ Headless: figures are only saved to disk, never displayed.
 
 Usage:
     python visualization/plot_array_sweep.py --results results --out plots_sweep
+    python visualization/plot_array_sweep.py --tmax 200   # use only first 200 ns
 """
 
 import argparse
@@ -27,6 +27,7 @@ import numpy as np
 
 from pffdtd_loader import load_voltage_current
 from utils import compute_dtft, compute_impedance
+from balmain import balmain_impedance
 
 VC_FILENAME = "data.vc"
 RUN_DIR_RE = re.compile(r"^(?P<job>\d+)_(?P<task>\d+)_fp(?P<fp>.+)$")
@@ -66,6 +67,23 @@ def find_run_dirs(results_dir, job_id=None):
     return runs
 
 
+def truncate_time_window(time, voltage, current, tmax_ns):
+    """Keep only samples within the first tmax_ns nanoseconds.
+
+    If tmax_ns is None, the signals are returned unchanged.
+    """
+    if tmax_ns is None:
+        return time, voltage, current
+
+    t_max_s = tmax_ns * 1e-9
+    mask = time <= t_max_s
+    if not np.any(mask):
+        raise ValueError(
+            f"No samples within the first {tmax_ns:g} ns "
+            f"(time range: {time[0] * 1e9:.3g} to {time[-1] * 1e9:.3g} ns).")
+    return time[mask], voltage[mask], current[mask]
+
+
 def plot_time_domain(run, time, voltage, current, out_path):
     fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
 
@@ -84,24 +102,33 @@ def plot_time_domain(run, time, voltage, current, out_path):
     plt.close(fig)
 
 
-def plot_impedance(run, freqs, z_f, out_path):
+def plot_impedance(run, freqs, z_f, out_path, z_balmain=None):
     fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
 
-    axes[0].plot(freqs / 1e6, np.abs(z_f))
+    axes[0].plot(freqs / 1e6, np.abs(z_f), label="PFFDTD")
+    if z_balmain is not None:
+        axes[0].plot(freqs / 1e6, np.abs(z_balmain), color="red",
+                     linestyle="--", label="Balmain model")
     axes[0].set_ylabel("|Z| (Ohms)")
     axes[0].set_yscale("log")
     axes[0].set_title(f"Impedance — {run['label']}")
     axes[0].grid(True, which="both")
+    axes[0].legend(fontsize=8)
 
-    axes[1].plot(freqs / 1e6, np.angle(z_f, deg=True), color="orange")
+    axes[1].plot(freqs / 1e6, np.angle(z_f, deg=True), color="orange",
+                 label="PFFDTD")
+    if z_balmain is not None:
+        axes[1].plot(freqs / 1e6, np.angle(z_balmain, deg=True), color="red",
+                     linestyle="--", label="Balmain model")
     axes[1].set_ylabel("Phase (Degrees)")
     axes[1].set_xlabel("Frequency (MHz)")
     axes[1].grid(True)
+    axes[1].legend(fontsize=8)
 
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
-
+    
 
 def plot_all_impedance(runs, spectra, freqs, out_path):
     fig, ax = plt.subplots(figsize=(10, 7))
@@ -145,6 +172,25 @@ def main():
                         help="DTFT stop frequency in MHz (default: 15)")
     parser.add_argument("--fstep", type=float, default=0.01,
                         help="DTFT frequency step in MHz (default: 0.01)")
+    parser.add_argument("--tmax", type=float, default=None,
+                        help="Use only the first TMAX nanoseconds of the "
+                             "time-domain signals (default: use all samples)")
+    parser.add_argument("--balmain", action="store_true",
+                        help="Overlay the Balmain model on each per-run "
+                             "impedance plot (not the combined plot)")
+    parser.add_argument("--dipole-length", type=float, default=1.0,
+                        help="Dipole length in metres for the Balmain model "
+                             "(default: 1.0)")
+    parser.add_argument("--dipole-radius", type=float, default=1e-3,
+                        help="Dipole wire radius in metres for the Balmain "
+                             "model (default: 0.001)")
+    parser.add_argument("--cyclotron-freq", type=float, default=5.18,
+                        help="Electron cyclotron frequency in Hz for the "
+                             "Balmain model (default: 5.18)")
+    parser.add_argument("--collision-fraction", type=float, default=0.2,
+                        help="Collision frequency as a fraction of the plasma "
+                             "frequency for the Balmain model, matching the "
+                             "simulation's F_COLLISION (default: 0.2)")
     args = parser.parse_args()
 
     if not os.path.isdir(args.results):
@@ -157,6 +203,8 @@ def main():
               f"in '{args.results}'.")
         return 1
 
+    window_note = (f" (first {args.tmax:g} ns)"
+                   if args.tmax is not None else "")
     print(f"Found {len(runs)} runs in '{args.results}':")
     for run in runs:
         print(f"  [task {run['task']:>2}] {run['dir']}  ({run['label']})")
@@ -170,6 +218,8 @@ def main():
     for run in runs:
         try:
             time, voltage, current = load_voltage_current(run["vc"], args.source)
+            time, voltage, current = truncate_time_window(
+                time, voltage, current, args.tmax)
         except Exception as e:
             print(f"WARNING: skipping {run['dir']}: {e}")
             continue
@@ -179,11 +229,25 @@ def main():
         _, i_f = compute_dtft(time, current, freq_range_hz=freq_range_hz)
         z_f = compute_impedance(v_f, i_f)
 
+        z_balmain = None
+        if args.balmain:
+            if run["fp_hz"] > 0:
+                omega_p = 2 * np.pi * run["fp_hz"]
+                nu = 2 * np.pi * args.collision_fraction * run["fp_hz"]
+                omega_c = 2 * np.pi * args.cyclotron_freq
+                z_balmain = balmain_impedance(
+                    2 * np.pi * freqs, args.dipole_length, args.dipole_radius,
+                    omega_p, omega_c, nu)
+            else:
+                print(f"NOTE: skipping Balmain model for vacuum run "
+                      f"{run['dir']} (fp = 0).")
+
         tag = os.path.basename(run["dir"].rstrip("/"))
         plot_time_domain(run, time, voltage, current,
                          os.path.join(args.out, f"{tag}_vi.png"))
         plot_impedance(run, freqs, z_f,
-                       os.path.join(args.out, f"{tag}_impedance.png"))
+                       os.path.join(args.out, f"{tag}_impedance.png"),
+                       z_balmain=z_balmain)
 
         processed.append(run)
         spectra.append(z_f)
@@ -195,10 +259,11 @@ def main():
     combined_path = os.path.join(args.out, "impedance_spectra_all.png")
     plot_all_impedance(processed, spectra, freqs, combined_path)
 
-    print(f"\nDone. {len(processed)} runs plotted "
+    print(f"\nDone. {len(processed)} runs plotted{window_note} "
           f"({2 * len(processed) + 1} figures) in '{args.out}'.")
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+    

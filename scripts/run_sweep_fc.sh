@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=pffdtd_fp_sweep
 #SBATCH --account=reidb-meng-jhartley
-#SBATCH --array=0-9
+#SBATCH --array=0-10
 #SBATCH --output=logs/pffdtd-%A_%a.log
 #SBATCH --error=logs/pffdtd-%A_%a.log
 #SBATCH --time=48:00:00
@@ -22,16 +22,17 @@ module load foss/2025b
 # Plasma frequency sweep (Hz), indexed by SLURM_ARRAY_TASK_ID.
 # Keep --array=0-N above in sync with the number of entries here.
 FREQS=(
-    "0"                    # vacuum reference: run WITHOUT plasma physics
-    "2802279.2278753663"
-    "99110202.61047451"
-    "140134976.91193172"
-    "171618155.35288206"
-    "198160971.78643498"
-    "221546271.0856642"
-    "242688544.69171166"
-    "262131091.66445565"
-    "280227922.7875366"
+    "2.80227923e+06"
+    "4.85369000e+06"
+    "8.86158500e+06"
+    "1.53487155e+07"
+    "2.80227923e+07"
+    "4.85369000e+07"
+    "6.26608685e+07"
+    "8.86158500e+07"
+    "1.08531808e+08"
+    "1.25321737e+08"
+    "1.53487155e+08"
 )
 
 F_COLLISION="0.2"

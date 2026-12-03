@@ -14,14 +14,14 @@ set -e
 
 RUN_NAME="${SLURM_JOB_NAME}_$(date +%Y%m%dT%H%M%S)"
 
-F_PLASMA="2.8"
+F_PLASMA="99"
 F_COLLISION="0.2"
 F_CYCLOTRON="5.18"
 ANG_E="90"
 ANG_A="0"
 T="10000"
 
-STR_FILE="inputs/patch"
+STR_FILE="inputs/dipoleTest"
 EXE="build/pffdtd_serial_${BB_CPU}"
 # ==========================================================
 
