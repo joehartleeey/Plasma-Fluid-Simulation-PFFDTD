@@ -32,7 +32,7 @@ HEADERS = $(SRC_DIR)/physics/plasma.h $(SRC_DIR)/io/output.h $(SRC_DIR)/source/s
 
 # Output
 TARGET_SERIAL = $(BIN_DIR)/pffdtd_serial_${BB_CPU}_2
-TARGET_PARALLEL = $(BIN_DIR)/pffdtd_parallel_${BB_CPU}_2
+TARGET_PARALLEL = $(BIN_DIR)/pffdtd_parallel_${BB_CPU}
 TARGET_DEBUG = $(BIN_DIR)/pffdtd_debug_${BB_CPU}_2
 
 # Default target

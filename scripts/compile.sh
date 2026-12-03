@@ -12,4 +12,4 @@ module purge; module load bluebear
 module load bear-apps/2025b
 module load foss/2025b
 
-make serial
+make parallel

@@ -22,7 +22,7 @@ ANG_A="0"
 T="0"
 
 STR_FILE="inputs/dipole_1m_balmain"
-EXE="build/pffdtd_serial_${BB_CPU}_2"
+EXE="build/pffdtd_parallel_${BB_CPU}"
 # ==========================================================
 
 # Check executable exists
