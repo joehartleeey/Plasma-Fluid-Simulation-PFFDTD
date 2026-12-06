@@ -1,22 +1,3 @@
-"""Generate plots from a PFFDTD plasma-frequency sweep array job.
-
-Scans a results directory for per-task output directories produced by the
-array-job slurm script (results/<jobid>_<taskid>_fp<tag>/data.vc), computes
-the impedance spectrum for each run, and saves:
-
-  - one time-domain (V/I) figure per run
-  - one impedance (|Z| and phase) figure per run
-  - one combined figure with all impedance spectra
-
-Headless: figures are only saved to disk, never displayed.
-
-Usage:
-    python visualization/plot_array_sweep.py --results results --out plots_sweep
-    python visualization/plot_array_sweep.py --tmax 200   # use only first 200 ns
-    python visualization/plot_array_sweep.py --format pgf   # LaTeX-native vector output
-    python visualization/plot_array_sweep.py --format pdf   # vector, no LaTeX needed
-"""
-
 import argparse
 import os
 import re
@@ -25,7 +6,21 @@ import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.transforms import blended_transform_factory
 import numpy as np
+
+matplotlib.rcParams.update({
+    "font.family": "sans-serif",
+    "font.size": 10.0,
+    "axes.titlesize": 12.0,
+    "axes.labelsize": 10.0,
+    "xtick.labelsize": 10.0,
+    "ytick.labelsize": 10.0,
+    "legend.fontsize": 10.0,
+    "lines.linewidth": 1.5,
+    "axes.linewidth": 0.8,
+    "legend.framealpha": 0.8,
+})
 
 from pffdtd_loader import load_voltage_current
 from utils import compute_dtft, compute_impedance
@@ -95,68 +90,103 @@ def truncate_time_window(time, voltage, current, tmax_ns):
     return time[mask], voltage[mask], current[mask]
 
 
+def resonance_freqs(fp_hz, cyclotron_freq):
+    """Return (cyclotron freq, upper-hybrid freq) in Hz."""
+    f_uh = float(np.sqrt(fp_hz ** 2 + cyclotron_freq ** 2))
+    return cyclotron_freq, f_uh
+
+
+def draw_resonance_lines(ax, freqs, fp_hz, cyclotron_freq):
+    """Draw vertical lines at f_ce and f_UH if they fall inside the
+    plotted frequency range."""
+    f_ce, f_uh = resonance_freqs(fp_hz, cyclotron_freq)
+    if freqs[0] <= f_ce <= freqs[-1]:
+        if fp_hz == 0:
+            ce_label = f"$f_{{ce}} = f_{{UH}}$ = {f_ce / 1e6:.4g} MHz"
+        else:
+            ce_label = f"$f_{{ce}}$ = {f_ce / 1e6:.4g} MHz"
+        ax.axvline(f_ce / 1e6, color="gray", linestyle=":",
+                   label=ce_label)
+    if f_uh != f_ce and freqs[0] <= f_uh <= freqs[-1]:
+        ax.axvline(f_uh / 1e6, color="green", linestyle="--",
+                   label=f"$f_{{UH}}$ = {f_uh / 1e6:.4g} MHz")
+
+
 def plot_time_domain(run, time, voltage, current, out_path, fmt):
-    fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
+    fig, axes = plt.subplots(2, 1, figsize=(7.0, 6.0), sharex=True)
 
     axes[0].plot(time * 1e9, voltage)
-    axes[0].set_ylabel("Voltage (V)")
+    axes[0].set_ylabel("$V$ (V)")
     axes[0].set_title(f"Time Domain Signals \u2014 {run['label']}")
-    axes[0].grid(True)
 
     axes[1].plot(time * 1e9, current)
-    axes[1].set_ylabel("Current (A)")
-    axes[1].set_xlabel("Time (ns)")
-    axes[1].grid(True)
+    axes[1].set_ylabel("$I$ (A)")
+    axes[1].set_xlabel("$t$ (ns)")
 
-    fig.tight_layout()
     save_figure(fig, out_path, fmt)
 
 
-def plot_impedance(run, freqs, z_f, out_path, fmt, z_balmain=None):
-    fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
+def plot_impedance(run, freqs, z_f, out_path, fmt, z_balmain=None,
+                   cyclotron_freq=0.0):
+    marker = "o" if len(freqs) <= 20 else None
+    fig, axes = plt.subplots(2, 1, figsize=(7.0, 6.0), sharex=True)
 
-    axes[0].plot(freqs / 1e6, np.abs(z_f), label="PFFDTD")
+    axes[0].plot(freqs / 1e6, np.abs(z_f), marker=marker, label="PFFDTD")
     if z_balmain is not None:
         axes[0].plot(freqs / 1e6, np.abs(z_balmain), color="red",
-                     linestyle="--", label="Balmain model")
-    axes[0].set_ylabel("|Z| (Ohms)")
+                     linestyle="--", marker="s" if marker else None,
+                     label="Balmain model")
+    axes[0].set_ylabel("$|Z|$ ($\\Omega$)")
     axes[0].set_yscale("log")
     axes[0].set_title(f"Impedance \u2014 {run['label']}")
-    axes[0].grid(True, which="both")
-    axes[0].legend(fontsize=8)
 
-    axes[1].plot(freqs / 1e6, np.angle(z_f, deg=True), color="orange",
+    axes[1].plot(freqs / 1e6, np.angle(z_f, deg=True), marker=marker,
                  label="PFFDTD")
     if z_balmain is not None:
         axes[1].plot(freqs / 1e6, np.angle(z_balmain, deg=True), color="red",
-                     linestyle="--", label="Balmain model")
-    axes[1].set_ylabel("Phase (Degrees)")
-    axes[1].set_xlabel("Frequency (MHz)")
-    axes[1].grid(True)
-    axes[1].legend(fontsize=8)
+                     linestyle="--", marker="s" if marker else None,
+                     label="Balmain model")
+    axes[1].set_ylabel("Phase (degrees)")
+    axes[1].set_xlabel("$f$ (MHz)")
 
-    fig.tight_layout()
+    for ax in axes:
+        draw_resonance_lines(ax, freqs, run["fp_hz"], cyclotron_freq)
+        ax.legend()
+
     save_figure(fig, out_path, fmt)
 
 
-def plot_all_impedance(runs, spectra, freqs, out_path, fmt):
-    fig, ax = plt.subplots(figsize=(10, 7))
+def plot_all_impedance(runs, spectra, freqs, out_path, fmt,
+                       cyclotron_freq=0.0):
+    marker = "o" if len(freqs) <= 20 else None
+    fig, ax = plt.subplots(figsize=(7.0, 4.5))
 
     for run, z_f in zip(runs, spectra):
         if run["fp_hz"] == 0:
             ax.plot(freqs / 1e6, np.abs(z_f), color="black", linestyle="--",
-                    linewidth=1.5, label=run["label"])
+                    linewidth=1.5, marker=marker, label=run["label"])
         else:
-            ax.plot(freqs / 1e6, np.abs(z_f), label=run["label"])
+            ax.plot(freqs / 1e6, np.abs(z_f), marker=marker, label=run["label"])
 
-    ax.set_xlabel("Frequency (MHz)")
-    ax.set_ylabel("|Z| (Ohms)")
+    if freqs[0] <= cyclotron_freq <= freqs[-1]:
+        ax.axvline(cyclotron_freq / 1e6, color="gray", linestyle=":",
+                   label=f"$f_{{ce}}$ = {cyclotron_freq / 1e6:.4g} MHz")
+
+    trans = blended_transform_factory(ax.transData, ax.transAxes)
+    for run in runs:
+        _, f_uh = resonance_freqs(run["fp_hz"], cyclotron_freq)
+        if freqs[0] <= f_uh <= freqs[-1]:
+            ax.plot(f_uh / 1e6, 0.02, marker="v", color="green", markersize=8,
+                    linestyle="none", transform=trans)
+    ax.plot([], [], marker="v", color="green", linestyle="none",
+            label="$f_{UH}$ of each run")
+
+    ax.set_xlabel("$f$ (MHz)")
+    ax.set_ylabel("$|Z|$ ($\\Omega$)")
     ax.set_yscale("log")
     ax.set_title("Impedance Spectra \u2014 Plasma Frequency Sweep")
-    ax.grid(True, which="both")
-    ax.legend(fontsize=8)
+    ax.legend()
 
-    fig.tight_layout()
     save_figure(fig, out_path, fmt)
 
 
@@ -227,7 +257,9 @@ def main():
                    if args.tmax is not None else "")
     print(f"Found {len(runs)} runs in '{args.results}':")
     for run in runs:
-        print(f"  [task {run['task']:>2}] {run['dir']}  ({run['label']})")
+        _, f_uh = resonance_freqs(run["fp_hz"], args.cyclotron_freq)
+        print(f"  [task {run['task']:>2}] {run['dir']}  ({run['label']}; "
+              f"f_UH = {f_uh / 1e6:.4g} MHz)")
 
     os.makedirs(args.out, exist_ok=True)
 
@@ -290,7 +322,8 @@ def main():
                          args.format)
         plot_impedance(run, freqs, z_f,
                        os.path.join(args.out, f"{tag}_impedance.{args.format}"),
-                       args.format, z_balmain=z_balmain)
+                       args.format, z_balmain=z_balmain,
+                       cyclotron_freq=args.cyclotron_freq)
 
         processed.append(run)
         spectra.append(z_f)
@@ -301,7 +334,8 @@ def main():
 
     combined_path = os.path.join(args.out,
                                  f"impedance_spectra_all.{args.format}")
-    plot_all_impedance(processed, spectra, freqs, combined_path, args.format)
+    plot_all_impedance(processed, spectra, freqs, combined_path, args.format,
+                       cyclotron_freq=args.cyclotron_freq)
 
     print(f"\nDone. {len(processed)} runs plotted{window_note} "
           f"({2 * len(processed) + 1} figures) in '{args.out}'.")
