@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=pffdtd_fp_sweep
 #SBATCH --account=reidb-meng-jhartley
-#SBATCH --array=0-11
+#SBATCH --array=0-3
 #SBATCH --output=logs/pffdtd-%A_%a.log
 #SBATCH --error=logs/pffdtd-%A_%a.log
 #SBATCH --time=48:00:00
@@ -23,16 +23,8 @@ module load foss/2025b
 # Keep --array=0-N above in sync with the number of entries here.
 FREQS=(
 "0"
-"2.8393024826e+05"
-"4.9178161580e+05"
-"8.9786628113e+05"
-"1.5551500173e+06"
 "2.8393024826e+06"
-"4.9178161580e+06"
 "6.3488733599e+06"
-"8.9786628113e+06"
-"1.0996571230e+07"
-"1.2697746720e+07"
 "1.5551500173e+07"
 )
 
@@ -42,7 +34,7 @@ ANG_E="90.0"
 ANG_A="0.0"
 T="1000"
 
-STR_FILE="inputs/dipole_1m_balmain"
+STR_FILE="inputs/patch_8.2"
 EXE="build/pffdtd_parallel_${BB_CPU}"
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 # ==========================================================
@@ -87,7 +79,7 @@ echo "[$(date -Iseconds)] Using executable: ${EXE}"
 # division by zero in Ucalc() (plasma.cpp), so pass no physics args at all.
 ARGS=("$STR_FILE" "${OUT_DIR}/data")
 if awk "BEGIN{exit !($F_PLASMA > 0)}"; then
-    ARGS+=("$F_PLASMA" "$F_COLLISION" "$F_CYCLOTRON" "$ANG_E" "$ANG_A" "$T")
+    ARGS+=("$F_PLASMA" "$F_COLLISION" "$F_CYCLOTRON" "$ANG_E" "$ANG_A" "$T" 0 0 0 0 0 0 0 50000)
 fi
 
 echo "[$(date -Iseconds)] Start Time"

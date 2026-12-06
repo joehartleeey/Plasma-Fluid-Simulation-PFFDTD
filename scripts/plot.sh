@@ -12,7 +12,7 @@
 
 set -e
 
-JOB_ID="63795839"
+JOB_ID="63783147"
 
 module purge; module load bluebear
 module load bear-apps/2025b
@@ -22,4 +22,4 @@ module load matplotlib/3.10.5-gfbf-2025b
 
 # Execute your Python scripts
 python visualization/plot_from_array.py --results results --out results/plots/${JOB_ID}/ --job ${JOB_ID} \
-    --fmin 0.1 --fmax 30 --fstep 0.01 --subtract-vacuum
+    --fmin 0.1 --fmax 30 --fstep 0.01 --balmain --dipole-length 1

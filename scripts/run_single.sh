@@ -7,7 +7,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --mem=64GB
-#SBATCH --cpus-per-task=16
+#SBATCH --cpus-per-task=32
 #SBATCH --qos=bbdefault
 
 set -e
@@ -19,14 +19,14 @@ module load foss/2025b
 
 RUN_NAME="${SLURM_JOB_NAME}_$(date +%Y%m%dT%H%M%S)"
 
-F_PLASMA="8.86e6"
+F_PLASMA="1.555e7"
 F_COLLISION="0.2"
-F_CYCLOTRON="0.0"
+F_CYCLOTRON="9.65e5"
 ANG_E="90"
 ANG_A="0"
-T="0"
+T="1000"
 
-STR_FILE="inputs/dipole_1m_balmain"
+STR_FILE="inputs/patch_8.2"
 EXE="build/pffdtd_parallel_${BB_CPU}"
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 # ==========================================================
