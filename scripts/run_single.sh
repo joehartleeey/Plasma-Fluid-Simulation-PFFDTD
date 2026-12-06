@@ -7,10 +7,15 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --mem=64GB
-#SBATCH --cpus-per-task=1
+#SBATCH --cpus-per-task=16
 #SBATCH --qos=bbdefault
 
 set -e
+
+module purge; module load bluebear
+
+module load bear-apps/2025b
+module load foss/2025b
 
 RUN_NAME="${SLURM_JOB_NAME}_$(date +%Y%m%dT%H%M%S)"
 
@@ -23,12 +28,15 @@ T="0"
 
 STR_FILE="inputs/dipole_1m_balmain"
 EXE="build/pffdtd_parallel_${BB_CPU}"
+export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 # ==========================================================
 
 # Check executable exists
 if [ ! -f "$EXE" ]; then
     echo "[$(date -Iseconds)] Error: No executable found."
-    exit 1
+    echo "[$(date -Iseconds)] Building executable"
+
+    make parallel
 fi
 
 if [ ! -f "$STR_FILE.str" ]; then

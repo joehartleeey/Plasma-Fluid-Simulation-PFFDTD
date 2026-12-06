@@ -1,14 +1,14 @@
 #!/bin/bash
 #SBATCH --job-name=pffdtd_fp_sweep
 #SBATCH --account=reidb-meng-jhartley
-#SBATCH --array=0-10
+#SBATCH --array=0-11
 #SBATCH --output=logs/pffdtd-%A_%a.log
 #SBATCH --error=logs/pffdtd-%A_%a.log
 #SBATCH --time=48:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --mem=64GB
-#SBATCH --cpus-per-task=1
+#SBATCH --cpus-per-task=32
 #SBATCH --qos=bbdefault
 
 set -euo pipefail
@@ -22,27 +22,29 @@ module load foss/2025b
 # Plasma frequency sweep (Hz), indexed by SLURM_ARRAY_TASK_ID.
 # Keep --array=0-N above in sync with the number of entries here.
 FREQS=(
-    "2.80227923e+06"
-    "4.85369000e+06"
-    "8.86158500e+06"
-    "1.53487155e+07"
-    "2.80227923e+07"
-    "4.85369000e+07"
-    "6.26608685e+07"
-    "8.86158500e+07"
-    "1.08531808e+08"
-    "1.25321737e+08"
-    "1.53487155e+08"
+"0"
+"2.8393024826e+05"
+"4.9178161580e+05"
+"8.9786628113e+05"
+"1.5551500173e+06"
+"2.8393024826e+06"
+"4.9178161580e+06"
+"6.3488733599e+06"
+"8.9786628113e+06"
+"1.0996571230e+07"
+"1.2697746720e+07"
+"1.5551500173e+07"
 )
 
 F_COLLISION="0.2"
-F_CYCLOTRON="5.18"
+F_CYCLOTRON="9.6466251009e+05"
 ANG_E="90.0"
 ANG_A="0.0"
 T="1000"
 
-STR_FILE="inputs/dipole_1m_new"
-EXE="build/pffdtd_serial_${BB_CPU}"
+STR_FILE="inputs/dipole_1m_balmain"
+EXE="build/pffdtd_parallel_${BB_CPU}"
+export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 # ==========================================================
 
 # Sanity checks
@@ -60,7 +62,7 @@ if [ ! -x "$EXE" ]; then
     echo "[$(date -Iseconds)] Error: executable '$EXE' not found or not executable (BB_CPU='${BB_CPU:-unset}')."
     echo "[$(date -Iseconds)] Building executable"
 
-    make serial
+    make parallel
 fi
 
 if [ ! -f "$STR_FILE.str" ]; then

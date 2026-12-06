@@ -13,6 +13,8 @@ Headless: figures are only saved to disk, never displayed.
 Usage:
     python visualization/plot_array_sweep.py --results results --out plots_sweep
     python visualization/plot_array_sweep.py --tmax 200   # use only first 200 ns
+    python visualization/plot_array_sweep.py --format pgf   # LaTeX-native vector output
+    python visualization/plot_array_sweep.py --format pdf   # vector, no LaTeX needed
 """
 
 import argparse
@@ -31,6 +33,15 @@ from balmain import balmain_impedance
 
 VC_FILENAME = "data.vc"
 RUN_DIR_RE = re.compile(r"^(?P<job>\d+)_(?P<task>\d+)_fp(?P<fp>.+)$")
+RASTER_FORMATS = {"png", "pdf", "svg", "eps"}
+
+
+def save_figure(fig, out_path, fmt):
+    if fmt in RASTER_FORMATS:
+        fig.savefig(out_path, dpi=150)
+    else:
+        fig.savefig(out_path)
+    plt.close(fig)
 
 
 def find_run_dirs(results_dir, job_id=None):
@@ -84,12 +95,12 @@ def truncate_time_window(time, voltage, current, tmax_ns):
     return time[mask], voltage[mask], current[mask]
 
 
-def plot_time_domain(run, time, voltage, current, out_path):
+def plot_time_domain(run, time, voltage, current, out_path, fmt):
     fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
 
     axes[0].plot(time * 1e9, voltage)
     axes[0].set_ylabel("Voltage (V)")
-    axes[0].set_title(f"Time Domain Signals — {run['label']}")
+    axes[0].set_title(f"Time Domain Signals \u2014 {run['label']}")
     axes[0].grid(True)
 
     axes[1].plot(time * 1e9, current)
@@ -98,11 +109,10 @@ def plot_time_domain(run, time, voltage, current, out_path):
     axes[1].grid(True)
 
     fig.tight_layout()
-    fig.savefig(out_path, dpi=150)
-    plt.close(fig)
+    save_figure(fig, out_path, fmt)
 
 
-def plot_impedance(run, freqs, z_f, out_path, z_balmain=None):
+def plot_impedance(run, freqs, z_f, out_path, fmt, z_balmain=None):
     fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
 
     axes[0].plot(freqs / 1e6, np.abs(z_f), label="PFFDTD")
@@ -111,7 +121,7 @@ def plot_impedance(run, freqs, z_f, out_path, z_balmain=None):
                      linestyle="--", label="Balmain model")
     axes[0].set_ylabel("|Z| (Ohms)")
     axes[0].set_yscale("log")
-    axes[0].set_title(f"Impedance — {run['label']}")
+    axes[0].set_title(f"Impedance \u2014 {run['label']}")
     axes[0].grid(True, which="both")
     axes[0].legend(fontsize=8)
 
@@ -126,11 +136,10 @@ def plot_impedance(run, freqs, z_f, out_path, z_balmain=None):
     axes[1].legend(fontsize=8)
 
     fig.tight_layout()
-    fig.savefig(out_path, dpi=150)
-    plt.close(fig)
-    
+    save_figure(fig, out_path, fmt)
 
-def plot_all_impedance(runs, spectra, freqs, out_path):
+
+def plot_all_impedance(runs, spectra, freqs, out_path, fmt):
     fig, ax = plt.subplots(figsize=(10, 7))
 
     for run, z_f in zip(runs, spectra):
@@ -143,13 +152,12 @@ def plot_all_impedance(runs, spectra, freqs, out_path):
     ax.set_xlabel("Frequency (MHz)")
     ax.set_ylabel("|Z| (Ohms)")
     ax.set_yscale("log")
-    ax.set_title("Impedance Spectra — Plasma Frequency Sweep")
+    ax.set_title("Impedance Spectra \u2014 Plasma Frequency Sweep")
     ax.grid(True, which="both")
     ax.legend(fontsize=8)
 
     fig.tight_layout()
-    fig.savefig(out_path, dpi=150)
-    plt.close(fig)
+    save_figure(fig, out_path, fmt)
 
 
 def main():
@@ -161,6 +169,12 @@ def main():
                              "directories (default: results)")
     parser.add_argument("--out", default="plots_sweep",
                         help="Directory to save plots into (default: plots_sweep)")
+    parser.add_argument("--format", default="png",
+                        choices=["png", "pdf", "svg", "pgf"],
+                        help="Output figure format (default: png). 'pgf' "
+                             "writes LaTeX-native vector figures but needs a "
+                             "TeX binary at plot time; use 'pdf' or 'svg' "
+                             "for vector output on machines without LaTeX")
     parser.add_argument("--job", type=int, default=None,
                         help="Only include runs from this SLURM_ARRAY_JOB_ID "
                              "(default: all)")
@@ -175,6 +189,9 @@ def main():
     parser.add_argument("--tmax", type=float, default=None,
                         help="Use only the first TMAX nanoseconds of the "
                              "time-domain signals (default: use all samples)")
+    parser.add_argument("--subtract-vacuum", action="store_true",
+                        help="Subtract the vacuum (fp = 0) run's impedance "
+                             "spectrum from every plasma run before plotting")
     parser.add_argument("--balmain", action="store_true",
                         help="Overlay the Balmain model on each per-run "
                              "impedance plot (not the combined plot)")
@@ -197,6 +214,9 @@ def main():
         print(f"Error: results directory '{args.results}' not found.")
         return 1
 
+    if args.format == "pgf":
+        matplotlib.rcParams["text.usetex"] = False
+
     runs = find_run_dirs(args.results, args.job)
     if not runs:
         print(f"Error: no run directories with a {VC_FILENAME} file found "
@@ -215,6 +235,26 @@ def main():
     processed = []
     spectra = []
 
+    z_vacuum = None
+    if args.subtract_vacuum:
+        vacuum_runs = [r for r in runs if r["fp_hz"] == 0]
+        if not vacuum_runs:
+            print("Error: --subtract-vacuum requires a vacuum run "
+                  "(a directory with fp0) in the results directory.")
+            return 1
+        vr = vacuum_runs[0]
+        try:
+            v_time, v_volt, v_curr = load_voltage_current(vr["vc"], args.source)
+            v_time, v_volt, v_curr = truncate_time_window(
+                v_time, v_volt, v_curr, args.tmax)
+        except Exception as e:
+            print(f"Error: could not load vacuum run {vr['dir']}: {e}")
+            return 1
+        _, v_vf = compute_dtft(v_time, v_volt, freq_range_hz=freq_range_hz)
+        _, v_if = compute_dtft(v_time, v_curr, freq_range_hz=freq_range_hz)
+        z_vacuum = compute_impedance(v_vf, v_if)
+        print(f"Using {vr['dir']} as the vacuum (free-space) reference.")
+
     for run in runs:
         try:
             time, voltage, current = load_voltage_current(run["vc"], args.source)
@@ -228,6 +268,8 @@ def main():
         freqs, v_f = compute_dtft(time, voltage, freq_range_hz=freq_range_hz)
         _, i_f = compute_dtft(time, current, freq_range_hz=freq_range_hz)
         z_f = compute_impedance(v_f, i_f)
+        if z_vacuum is not None and run["fp_hz"] > 0:
+            z_f = z_f - z_vacuum
 
         z_balmain = None
         if args.balmain:
@@ -244,10 +286,11 @@ def main():
 
         tag = os.path.basename(run["dir"].rstrip("/"))
         plot_time_domain(run, time, voltage, current,
-                         os.path.join(args.out, f"{tag}_vi.png"))
+                         os.path.join(args.out, f"{tag}_vi.{args.format}"),
+                         args.format)
         plot_impedance(run, freqs, z_f,
-                       os.path.join(args.out, f"{tag}_impedance.png"),
-                       z_balmain=z_balmain)
+                       os.path.join(args.out, f"{tag}_impedance.{args.format}"),
+                       args.format, z_balmain=z_balmain)
 
         processed.append(run)
         spectra.append(z_f)
@@ -256,8 +299,9 @@ def main():
         print("Error: no runs could be processed.")
         return 1
 
-    combined_path = os.path.join(args.out, "impedance_spectra_all.png")
-    plot_all_impedance(processed, spectra, freqs, combined_path)
+    combined_path = os.path.join(args.out,
+                                 f"impedance_spectra_all.{args.format}")
+    plot_all_impedance(processed, spectra, freqs, combined_path, args.format)
 
     print(f"\nDone. {len(processed)} runs plotted{window_note} "
           f"({2 * len(processed) + 1} figures) in '{args.out}'.")
