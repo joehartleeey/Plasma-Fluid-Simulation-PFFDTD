@@ -108,20 +108,27 @@ def draw_resonance_lines(ax, freqs, fp_hz, cyclotron_freq):
         ax.axvline(f_ce / 1e6, color="gray", linestyle=":",
                    label=ce_label)
     if f_uh != f_ce and freqs[0] <= f_uh <= freqs[-1]:
-        ax.axvline(f_uh / 1e6, color="green", linestyle="--",
+        ax.axvline(f_uh / 1e6, color="darkorange", linestyle="--",
                    label=f"$f_{{UH}}$ = {f_uh / 1e6:.4g} MHz")
 
 
-def plot_time_domain(run, time, voltage, current, out_path, fmt):
+def plot_time_domain(run, time, voltage, current, out_path, fmt,
+                     xlim_ns=None):
     fig, axes = plt.subplots(2, 1, figsize=(7.0, 6.0), sharex=True)
 
     axes[0].plot(time * 1e9, voltage)
     axes[0].set_ylabel("$V$ (V)")
     axes[0].set_title(f"Time Domain Signals \u2014 {run['label']}")
+    axes[0].grid(True, alpha=0.3)
 
     axes[1].plot(time * 1e9, current)
     axes[1].set_ylabel("$I$ (A)")
     axes[1].set_xlabel("$t$ (ns)")
+    axes[1].grid(True, alpha=0.3)
+
+    if xlim_ns is not None:
+        for ax in axes:
+            ax.set_xlim(xlim_ns)
 
     save_figure(fig, out_path, fmt)
 
@@ -151,6 +158,7 @@ def plot_impedance(run, freqs, z_f, out_path, fmt, z_balmain=None,
 
     for ax in axes:
         draw_resonance_lines(ax, freqs, run["fp_hz"], cyclotron_freq)
+        ax.grid(True, which="both", alpha=0.3)
         ax.legend()
 
     save_figure(fig, out_path, fmt)
@@ -172,19 +180,11 @@ def plot_all_impedance(runs, spectra, freqs, out_path, fmt,
         ax.axvline(cyclotron_freq / 1e6, color="gray", linestyle=":",
                    label=f"$f_{{ce}}$ = {cyclotron_freq / 1e6:.4g} MHz")
 
-    trans = blended_transform_factory(ax.transData, ax.transAxes)
-    for run in runs:
-        _, f_uh = resonance_freqs(run["fp_hz"], cyclotron_freq)
-        if freqs[0] <= f_uh <= freqs[-1]:
-            ax.plot(f_uh / 1e6, 0.02, marker="v", color="green", markersize=8,
-                    linestyle="none", transform=trans)
-    ax.plot([], [], marker="v", color="green", linestyle="none",
-            label="$f_{UH}$ of each run")
-
     ax.set_xlabel("$f$ (MHz)")
     ax.set_ylabel("$|Z|$ ($\\Omega$)")
     ax.set_yscale("log")
     ax.set_title("Impedance Spectra \u2014 Plasma Frequency Sweep")
+    ax.grid(True, which="both", alpha=0.3)
     ax.legend()
 
     save_figure(fig, out_path, fmt)
@@ -219,6 +219,12 @@ def main():
     parser.add_argument("--tmax", type=float, default=None,
                         help="Use only the first TMAX nanoseconds of the "
                              "time-domain signals (default: use all samples)")
+    parser.add_argument("--vi-tmin", type=float, default=None,
+                        help="Start of the time window (ns) shown in the "
+                             "I-V plots (default: full range)")
+    parser.add_argument("--vi-tmax", type=float, default=None,
+                        help="End of the time window (ns) shown in the "
+                             "I-V plots (default: full range)")
     parser.add_argument("--subtract-vacuum", action="store_true",
                         help="Subtract the vacuum (fp = 0) run's impedance "
                              "spectrum from every plasma run before plotting")
@@ -317,9 +323,15 @@ def main():
                       f"{run['dir']} (fp = 0).")
 
         tag = os.path.basename(run["dir"].rstrip("/"))
+        xlim_ns = None
+        if args.vi_tmin is not None or args.vi_tmax is not None:
+            xlim_ns = (
+                args.vi_tmin if args.vi_tmin is not None else time[0] * 1e9,
+                args.vi_tmax if args.vi_tmax is not None else time[-1] * 1e9,
+            )
         plot_time_domain(run, time, voltage, current,
                          os.path.join(args.out, f"{tag}_vi.{args.format}"),
-                         args.format)
+                         args.format, xlim_ns=xlim_ns)
         plot_impedance(run, freqs, z_f,
                        os.path.join(args.out, f"{tag}_impedance.{args.format}"),
                        args.format, z_balmain=z_balmain,
@@ -344,4 +356,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-    

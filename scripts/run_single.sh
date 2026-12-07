@@ -26,7 +26,7 @@ ANG_E="90"
 ANG_A="0"
 T="1000"
 
-STR_FILE="inputs/patch_8.2"
+STR_FILE="inputs/patch_8.2_coarse"
 EXE="build/pffdtd_parallel_${BB_CPU}"
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 # ==========================================================
@@ -44,7 +44,7 @@ if [ ! -f "$STR_FILE.str" ]; then
     exit 1
 fi
 
-OUT_DIR="results/${SLURM_JOB_ID}_0_fp8.86e+06"
+OUT_DIR="results/${SLURM_JOB_ID}_0_fp${F_PLASMA}"
 mkdir -p "$OUT_DIR"
 
 echo "[$(date -Iseconds)] Starting Simulation: ${RUN_NAME} with output directory: ${OUT_DIR}"
