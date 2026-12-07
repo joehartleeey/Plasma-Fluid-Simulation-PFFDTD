@@ -6,7 +6,6 @@ import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.transforms import blended_transform_factory
 import numpy as np
 
 matplotlib.rcParams.update({
@@ -33,9 +32,9 @@ RASTER_FORMATS = {"png", "pdf", "svg", "eps"}
 
 def save_figure(fig, out_path, fmt):
     if fmt in RASTER_FORMATS:
-        fig.savefig(out_path, dpi=150)
+        fig.savefig(out_path, dpi=150, bbox_inches="tight", pad_inches=0.02)
     else:
-        fig.savefig(out_path)
+        fig.savefig(out_path, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 
@@ -56,7 +55,7 @@ def find_run_dirs(results_dir, job_id=None):
 
         fp_hz = float(match.group("fp"))
         if fp_hz > 0:
-            label = f"fp = {fp_hz / 1e6:.4g} MHz"
+            label = f"$f_p$ = {fp_hz / 1e6:.4g} MHz"
         else:
             label = "vacuum (no plasma)"
 
@@ -97,19 +96,19 @@ def resonance_freqs(fp_hz, cyclotron_freq):
 
 
 def draw_resonance_lines(ax, freqs, fp_hz, cyclotron_freq):
-    """Draw vertical lines at f_ce and f_UH if they fall inside the
+    """Draw vertical lines at f_c and f_uh if they fall inside the
     plotted frequency range."""
     f_ce, f_uh = resonance_freqs(fp_hz, cyclotron_freq)
     if freqs[0] <= f_ce <= freqs[-1]:
         if fp_hz == 0:
-            ce_label = f"$f_{{ce}} = f_{{UH}}$ = {f_ce / 1e6:.4g} MHz"
+            c_label = f"$f_c$ = $f_{{uh}}$ = {f_ce / 1e6:.4g} MHz"
         else:
-            ce_label = f"$f_{{ce}}$ = {f_ce / 1e6:.4g} MHz"
-        ax.axvline(f_ce / 1e6, color="gray", linestyle=":",
-                   label=ce_label)
+            c_label = f"$f_c$ = {f_ce / 1e6:.4g} MHz"
+        ax.axvline(f_ce / 1e6, color="black", linestyle=":",
+                   label=c_label)
     if f_uh != f_ce and freqs[0] <= f_uh <= freqs[-1]:
         ax.axvline(f_uh / 1e6, color="darkorange", linestyle="--",
-                   label=f"$f_{{UH}}$ = {f_uh / 1e6:.4g} MHz")
+                   label=f"$f_{{uh}}$ = {f_uh / 1e6:.4g} MHz")
 
 
 def plot_time_domain(run, time, voltage, current, out_path, fmt,
@@ -118,7 +117,7 @@ def plot_time_domain(run, time, voltage, current, out_path, fmt,
 
     axes[0].plot(time * 1e9, voltage)
     axes[0].set_ylabel("$V$ (V)")
-    axes[0].set_title(f"Time Domain Signals \u2014 {run['label']}")
+    axes[0].set_title(f"Time-Domain Voltage and Current \u2014 {run['label']}")
     axes[0].grid(True, alpha=0.3)
 
     axes[1].plot(time * 1e9, current)
@@ -142,17 +141,17 @@ def plot_impedance(run, freqs, z_f, out_path, fmt, z_balmain=None,
     if z_balmain is not None:
         axes[0].plot(freqs / 1e6, np.abs(z_balmain), color="red",
                      linestyle="--", marker="s" if marker else None,
-                     label="Balmain model")
+                     label="Balmain")
     axes[0].set_ylabel("$|Z|$ ($\\Omega$)")
     axes[0].set_yscale("log")
-    axes[0].set_title(f"Impedance \u2014 {run['label']}")
+    axes[0].set_title(f"Impedance Spectrum \u2014 {run['label']}")
 
     axes[1].plot(freqs / 1e6, np.angle(z_f, deg=True), marker=marker,
                  label="PFFDTD")
     if z_balmain is not None:
         axes[1].plot(freqs / 1e6, np.angle(z_balmain, deg=True), color="red",
                      linestyle="--", marker="s" if marker else None,
-                     label="Balmain model")
+                     label="Balmain")
     axes[1].set_ylabel("Phase (degrees)")
     axes[1].set_xlabel("$f$ (MHz)")
 
@@ -164,8 +163,7 @@ def plot_impedance(run, freqs, z_f, out_path, fmt, z_balmain=None,
     save_figure(fig, out_path, fmt)
 
 
-def plot_all_impedance(runs, spectra, freqs, out_path, fmt,
-                       cyclotron_freq=0.0):
+def plot_all_impedance(runs, spectra, freqs, out_path, fmt):
     marker = "o" if len(freqs) <= 20 else None
     fig, ax = plt.subplots(figsize=(7.0, 4.5))
 
@@ -176,14 +174,10 @@ def plot_all_impedance(runs, spectra, freqs, out_path, fmt,
         else:
             ax.plot(freqs / 1e6, np.abs(z_f), marker=marker, label=run["label"])
 
-    if freqs[0] <= cyclotron_freq <= freqs[-1]:
-        ax.axvline(cyclotron_freq / 1e6, color="gray", linestyle=":",
-                   label=f"$f_{{ce}}$ = {cyclotron_freq / 1e6:.4g} MHz")
-
     ax.set_xlabel("$f$ (MHz)")
     ax.set_ylabel("$|Z|$ ($\\Omega$)")
     ax.set_yscale("log")
-    ax.set_title("Impedance Spectra \u2014 Plasma Frequency Sweep")
+    ax.set_title("Impedance Spectra \u2014 Plasma-Frequency Sweep")
     ax.grid(True, which="both", alpha=0.3)
     ax.legend()
 
@@ -230,7 +224,8 @@ def main():
                              "spectrum from every plasma run before plotting")
     parser.add_argument("--balmain", action="store_true",
                         help="Overlay the Balmain model on each per-run "
-                             "impedance plot (not the combined plot)")
+                             "impedance plot (not the combined plot) and write "
+                             "an error summary CSV")
     parser.add_argument("--dipole-length", type=float, default=1.0,
                         help="Dipole length in metres for the Balmain model "
                              "(default: 1.0)")
@@ -265,13 +260,14 @@ def main():
     for run in runs:
         _, f_uh = resonance_freqs(run["fp_hz"], args.cyclotron_freq)
         print(f"  [task {run['task']:>2}] {run['dir']}  ({run['label']}; "
-              f"f_UH = {f_uh / 1e6:.4g} MHz)")
+              f"f_uh = {f_uh / 1e6:.4g} MHz)")
 
     os.makedirs(args.out, exist_ok=True)
 
     freq_range_hz = (args.fmin * 1e6, args.fmax * 1e6, args.fstep * 1e6)
     processed = []
     spectra = []
+    error_rows = []
 
     z_vacuum = None
     if args.subtract_vacuum:
@@ -319,8 +315,19 @@ def main():
                     2 * np.pi * freqs, args.dipole_length, args.dipole_radius,
                     omega_p, omega_c, nu)
             else:
-                print(f"NOTE: skipping Balmain model for vacuum run "
+                print(f"NOTE: skipping Balmain for vacuum run "
                       f"{run['dir']} (fp = 0).")
+
+        if z_balmain is not None:
+            mag_err = ((np.abs(z_balmain) - np.abs(z_f))
+                       / np.maximum(np.abs(z_f), 1e-12))
+            rms_mag_err = float(np.sqrt(np.mean(mag_err ** 2)) * 100.0)
+            phase_err = np.angle(z_f / z_balmain, deg=True)
+            mean_phase_err = float(np.mean(np.abs(phase_err)))
+            error_rows.append((run["task"], run["fp_hz"] / 1e6,
+                               rms_mag_err, mean_phase_err))
+            print(f"  Balmain vs PFFDTD: RMS |Z| error = {rms_mag_err:.2f} %, "
+                  f"mean |phase| error = {mean_phase_err:.2f} deg")
 
         tag = os.path.basename(run["dir"].rstrip("/"))
         xlim_ns = None
@@ -344,10 +351,17 @@ def main():
         print("Error: no runs could be processed.")
         return 1
 
+    if error_rows:
+        err_path = os.path.join(args.out, "balmain_error.csv")
+        with open(err_path, "w") as f:
+            f.write("task,fp_MHz,rms_mag_err_pct,mean_phase_err_deg\n")
+            for task, fp_mhz, rms_err, phase_err in error_rows:
+                f.write(f"{task},{fp_mhz:.6g},{rms_err:.4f},{phase_err:.4f}\n")
+        print(f"Balmain error summary written to '{err_path}'.")
+
     combined_path = os.path.join(args.out,
                                  f"impedance_spectra_all.{args.format}")
-    plot_all_impedance(processed, spectra, freqs, combined_path, args.format,
-                       cyclotron_freq=args.cyclotron_freq)
+    plot_all_impedance(processed, spectra, freqs, combined_path, args.format)
 
     print(f"\nDone. {len(processed)} runs plotted{window_note} "
           f"({2 * len(processed) + 1} figures) in '{args.out}'.")
